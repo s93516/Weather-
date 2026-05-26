@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Weather</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            /* 柔和的漸層背景 */
+            background: linear-gradient(135deg, #a1c4fd 0%, #c2e9fb 100%);
+            min-height: 100vh;
+            font-family: 'Noto Sans TC', sans-serif;
+            display: flex;
+            align-items: center;
+            color: #2c3e50;
+        }
+        
+        /* 毛玻璃卡片設計 */
+        .glass-card {
+            background: rgba(255, 255, 255, 0.4);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 24px;
+            box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.1);
+            overflow: hidden;
+        }
+
+        /* 客製化輸入框與按鈕 */
+        .custom-search {
+            background: rgba(255, 255, 255, 0.6);
+            border: none;
+            border-radius: 20px 0 0 20px;
+            padding-left: 20px;
+            box-shadow: none !important;
+        }
+        
+        .custom-btn {
+            background: rgba(255, 255, 255, 0.8);
+            border: none;
+            border-radius: 0 20px 20px 0;
+            color: #2c3e50;
+            font-weight: 500;
+            transition: all 0.3s ease;
+        }
+
+        .custom-btn:hover {
+            background: #fff;
+            transform: scale(1.02);
+        }
+
+        /* 數據區塊排版微調 */
+        .data-label {
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            opacity: 0.7;
+        }
+        
+        .weather-icon-wrapper {
+            filter: drop-shadow(0px 4px 6px rgba(0,0,0,0.1));
+        }
+
+        /* Loading 動畫 */
+        .loader {
+            width: 24px;
+            height: 24px;
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #3498db;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            display: none;
+            margin: 0 auto;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-md-7 col-lg-5">
+                <div class="glass-card p-4 p-md-5">
+                    
+                    <div class="input-group mb-4">
+                        <input type="text" id="cityInput" class="form-control custom-search" placeholder="Search city..." value="Taichung">
+                        <button class="btn custom-btn px-4" type="button" id="searchBtn">GO</button>
+                    </div>
+
+                    <div id="loader" class="loader my-4"></div>
+                    <div id="errorMessage" class="text-danger text-center d-none small mb-3">City not found. Please try again.</div>
+
+                    <div id="weatherResult" class="text-center" style="opacity: 0; transition: opacity 0.5s ease;">
+                        <h2 id="cityName" class="fw-bold mb-1 tracking-wide">--</h2>
+                        <p id="description" class="text-capitalize mb-0" style="opacity: 0.8;">--</p>
+                        
+                        <div class="weather-icon-wrapper my-3">
+                            <img id="weatherIcon" src="" alt="weather" width="120" style="display: none;">
+                        </div>
+                        
+                        <h1 class="display-1 fw-bold mb-4" style="letter-spacing: -2px;">
+                            <span id="temperature">--</span><span class="fs-3 fw-normal">°C</span>
+                        </h1>
+                        
+                        <div class="row mt-2 border-top pt-4" style="border-color: rgba(0,0,0,0.1) !important;">
+                            <div class="col-6 border-end" style="border-color: rgba(0,0,0,0.1) !important;">
+                                <div class="data-label">Feels Like</div>
+                                <div class="fs-5 fw-medium mt-1"><span id="feelsLike">--</span>°</div>
+                            </div>
+                            <div class="col-6">
+                                <div class="data-label">Humidity</div>
+                                <div class="fs-5 fw-medium mt-1"><span id="humidity">--</span>%</div>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 已修正為全小寫的 API Key
+        const API_KEY = 'ee87f286c25047030d7b858b6099c022';
+        const DOM = {
+            input: document.getElementById('cityInput'),
+            btn: document.getElementById('searchBtn'),
+            result: document.getElementById('weatherResult'),
+            error: document.getElementById('errorMessage'),
+            loader: document.getElementById('loader'),
+            icon: document.getElementById('weatherIcon')
+        };
+
+        const init = () => {
+            DOM.btn.addEventListener('click', getWeather);
+            DOM.input.addEventListener('keypress', (e) => e.key === 'Enter' && getWeather());
+            getWeather();
+        };
+
+        const toggleState = (state) => {
+            if (state === 'loading') {
+                DOM.loader.style.display = 'block';
+                DOM.result.style.opacity = '0';
+                DOM.error.classList.add('d-none');
+            } else if (state === 'error') {
+                DOM.loader.style.display = 'none';
+                DOM.error.classList.remove('d-none');
+            } else {
+                DOM.loader.style.display = 'none';
+                DOM.result.style.opacity = '1';
+                DOM.icon.style.display = 'inline-block';
+            }
+        };
+
+        const getWeather = async () => {
+            const city = DOM.input.value.trim();
+            if (!city) return;
+
+            toggleState('loading');
+
+            try {
+                // 已加入 encodeURIComponent 確保中文地名不會因為編碼問題出錯
+                const res = await fetch(`https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(city)}&appid=${API_KEY}&units=metric&lang=zh_tw`);
+                if (!res.ok) throw new Error('Not found');
+                
+                const data = await res.json();
+                
+                document.getElementById('cityName').textContent = data.name;
+                document.getElementById('temperature').textContent = Math.round(data.main.temp);
+                document.getElementById('description').textContent = data.weather[0].description;
+                document.getElementById('feelsLike').textContent = Math.round(data.main.feels_like);
+                document.getElementById('humidity').textContent = data.main.humidity;
+                
+                DOM.icon.src = `https://openweathermap.org/img/wn/${data.weather[0].icon}@4x.png`;
+                
+                setTimeout(() => toggleState('success'), 300);
+                
+            } catch (err) {
+                toggleState('error');
+            }
+        };
+
+        window.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
